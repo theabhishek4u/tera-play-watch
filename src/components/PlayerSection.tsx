@@ -1,4 +1,5 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
+import Hls from "hls.js";
 import { Play, Download, Link, Loader2, AlertCircle, FileVideo, MonitorPlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +11,7 @@ interface TeraBoxFile {
   thumbnail: string;
   isVideo: boolean;
   dlink: string;
+  streamUrl?: string;
   fsId: string;
 }
 
@@ -17,6 +19,7 @@ interface VideoData {
   title: string;
   files: TeraBoxFile[];
   surl?: string;
+  shareUrl?: string;
 }
 
 const PlayerSection = () => {
@@ -62,9 +65,9 @@ const PlayerSection = () => {
 
       setVideoData(data.data);
       if (data.data.files?.length > 0) {
-        const firstPlayableVideo = data.data.files.find((file: TeraBoxFile) => file.isVideo && file.dlink) || data.data.files.find((file: TeraBoxFile) => file.dlink) || data.data.files[0];
+        const firstPlayableVideo = data.data.files.find((file: TeraBoxFile) => file.isVideo && (file.streamUrl || file.dlink)) || data.data.files[0];
         setActiveVideo(firstPlayableVideo);
-        setPlaying(Boolean(firstPlayableVideo?.dlink));
+        setPlaying(Boolean(firstPlayableVideo?.streamUrl || firstPlayableVideo?.dlink));
       }
     } catch (err: any) {
       setError(err.message || "Something went wrong");
@@ -79,6 +82,38 @@ const PlayerSection = () => {
     return `https://${projectId}.supabase.co/functions/v1/terabox-proxy?dlink=${encodeURIComponent(file.dlink)}`;
   };
 
+  const getStreamProxyUrl = (file: TeraBoxFile) => {
+    if (!file.streamUrl) return "";
+    const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+    return `https://${projectId}.supabase.co/functions/v1/terabox-proxy?mode=m3u8&dlink=${encodeURIComponent(file.streamUrl)}`;
+  };
+
+  // Attach HLS stream (preferred) or direct file to the <video> element.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!playing || !activeVideo || !video) return;
+    const hlsSrc = getStreamProxyUrl(activeVideo);
+    if (!hlsSrc) {
+      video.src = getProxyUrl(activeVideo);
+      return;
+    }
+    if (Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(hlsSrc);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); });
+      hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (data.fatal) setVideoError("TeraBox did not send this video stream. Try again in a moment or open it on TeraBox.");
+      });
+      return () => hls.destroy();
+    }
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = hlsSrc;
+      return;
+    }
+    setVideoError("Your browser cannot play this stream. Open it on TeraBox instead.");
+  }, [playing, activeVideo]);
+
   const handlePlay = () => {
     if (!activeVideo) return;
     setVideoError("");
@@ -87,13 +122,14 @@ const PlayerSection = () => {
 
   const handleDownload = (file: TeraBoxFile) => {
     const proxyUrl = getProxyUrl(file);
-    if (proxyUrl) {
-      const a = document.createElement("a");
-      a.href = proxyUrl;
-      a.download = file.name;
-      a.target = "_blank";
-      a.click();
-    }
+    const href = proxyUrl || videoData?.shareUrl || url.trim();
+    if (!href) return;
+    const a = document.createElement("a");
+    a.href = href;
+    if (proxyUrl) a.download = file.name;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.click();
   };
 
   const toggleFullscreen = () => {
@@ -160,11 +196,12 @@ const PlayerSection = () => {
                   <>
                     <video
                       ref={videoRef}
-                      src={getProxyUrl(activeVideo)}
                       className="h-full w-full"
                       controls
                       autoPlay
-                      onError={() => setVideoError("Video playback failed because TeraBox rejected the stream. Refresh the backend TeraBox session cookie or try another public video link.")}
+                      playsInline
+                      poster={activeVideo.thumbnail || undefined}
+                      onError={() => { if (!activeVideo.streamUrl) setVideoError("TeraBox did not send this video. Try again in a moment or open it on TeraBox."); }}
                     />
                     {videoError && (
                       <div className="absolute inset-0 flex items-center justify-center bg-media/80">
@@ -213,7 +250,7 @@ const PlayerSection = () => {
                       className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                       <Download className="h-4 w-4" />
-                      Download
+                      {activeVideo.dlink ? "Download" : "Download on TeraBox"}
                     </Button>
                   </div>
                 </div>

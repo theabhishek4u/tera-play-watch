@@ -15,6 +15,12 @@ function getTeraBoxCookie(): string {
   return ndus ? `ndus=${ndus}; lang=en;` : 'lang=en;';
 }
 
+const ALLOWED_HOST_PARTS = ['terabox', '1024tera', 'freeterabox', 'teraboxcdn', 'dubox', 'nephobox', 'mirrobox', '4funbox', 'momerybox', 'tibibox'];
+function isTeraBoxHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return ALLOWED_HOST_PARTS.some((p) => h.includes(p));
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -29,7 +35,38 @@ Deno.serve(async (req) => {
     }
 
     const decoded = decodeURIComponent(dlink);
-    console.log('Proxying video:', decoded.substring(0, 80) + '...');
+    let target: URL;
+    try { target = new URL(decoded); } catch {
+      return new Response('Invalid URL', { status: 400, headers: corsHeaders });
+    }
+    if (target.protocol !== 'https:' || !isTeraBoxHost(target.hostname)) {
+      return new Response('Host not allowed', { status: 403, headers: corsHeaders });
+    }
+    const mode = url.searchParams.get('mode');
+    console.log('Proxying', mode || 'file', target.hostname);
+
+    if (mode === 'm3u8') {
+      const upstream = await fetch(target.toString(), {
+        headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/', 'Accept': '*/*' },
+      });
+      const text = await upstream.text();
+      if (!upstream.ok || !text.startsWith('#EXTM3U')) {
+        console.error('Playlist error:', upstream.status, text.slice(0, 200));
+        return new Response(JSON.stringify({ error: 'Stream not available', detail: text.slice(0, 200) }), {
+          status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const self = `${Deno.env.get('SUPABASE_URL')}/functions/v1/terabox-proxy`;
+      const rewritten = text.split('\n').map((line) => {
+        const l = line.trim();
+        if (!l || l.startsWith('#')) return line;
+        const abs = new URL(l, target).toString();
+        return `${self}?dlink=${encodeURIComponent(abs)}`;
+      }).join('\n');
+      return new Response(rewritten, {
+        headers: { ...corsHeaders, 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' },
+      });
+    }
 
     // Forward range header for seeking support
     const headers: Record<string, string> = {

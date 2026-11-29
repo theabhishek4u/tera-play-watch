@@ -192,11 +192,15 @@ async function fetchWithShareList(rawUrl: string, surl: string, ndus: string): P
   const files = await collectShareFiles(shorturl, listData, cookie, pageUrl, jsToken, listData.list);
   console.log('share/list flattened files:', files.length, 'videos:', files.filter(f => f.isVideo).length);
   for (const file of files.filter(f => !f.isDir && !f.dlink)) {
-    await hydrateDlink(file, listData, cookie, rawUrl, jsToken);
+    try { await hydrateDlink(file, listData, cookie, rawUrl, jsToken); } catch { /* dlink optional */ }
   }
-  if (!files.some(f => f.dlink)) return null;
+  for (const file of files.filter(f => f.isVideo && !f.isDir)) {
+    file.streamUrl = buildStreamUrl(file, listData, jsToken);
+  }
+  const playable = files.filter(f => !f.isDir && (f.dlink || f.streamUrl));
+  if (!playable.length) return null;
 
-  return { title: listData.title || files[0]?.name || 'TeraBox File', files, surl: shorturl };
+  return { title: listData.title || files[0]?.name || 'TeraBox File', files: playable, surl: shorturl, shareUrl: rawUrl };
 }
 
 async function collectShareFiles(shorturl: string, source: any, cookie: string, pageUrl: string, jsToken: string, list: any[], depth = 0): Promise<any[]> {
@@ -241,6 +245,28 @@ async function collectShareFiles(shorturl: string, source: any, cookie: string, 
     }
   }
   return flattened;
+}
+
+// TeraBox's web player streams shared videos as HLS. The signed thumbnail URL
+// carries a valid sign/time pair for the share, which the streaming endpoint accepts.
+function buildStreamUrl(file: any, source: any, jsToken: string): string {
+  const uk = source.uk;
+  const shareid = source.share_id || source.shareid;
+  if (!uk || !shareid || !file.fsId || !file.thumbnail) return '';
+  let sign = '';
+  let time = '';
+  try {
+    const t = new URL(file.thumbnail);
+    sign = t.searchParams.get('sign') || '';
+    time = t.searchParams.get('time') || '';
+  } catch { return ''; }
+  if (!sign || !time) return '';
+  const params = new URLSearchParams({
+    uk: String(uk), shareid: String(shareid), type: 'M3U8_AUTO_480', fid: String(file.fsId),
+    sign, timestamp: time, jsToken, esl: '1', isplayer: '1', ehps: '1',
+    clienttype: '0', app_id: '250528', web: '1', channel: 'dubox',
+  });
+  return `https://dm.terabox.app/share/streaming?${params.toString()}`;
 }
 
 function makeTeraCookie(ndus: string): string {
