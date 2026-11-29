@@ -2,7 +2,7 @@ import { Play, Menu, X, ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-const links = [{ label: "Player", href: "#player" }, { label: "Features", href: "#features" }, { label: "About", href: "#about" }];
+const links = [{ label: "Player", href: "#player" }, { label: "How it works", href: "#how" }, { label: "Features", href: "#features" }, { label: "FAQ", href: "#faq" }];
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   return (

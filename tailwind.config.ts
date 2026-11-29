@@ -70,6 +70,9 @@ export default {
         mono: ['Geist Mono', 'monospace'],
       },
       keyframes: {
+        "fade-up": { from: { opacity: "0", transform: "translateY(16px)" }, to: { opacity: "1", transform: "translateY(0)" } },
+        marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },
+        "scan": { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(400%)" } },
         "accordion-down": {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
@@ -88,6 +91,9 @@ export default {
         },
       },
       animation: {
+        "fade-up": "fade-up 0.7s cubic-bezier(0.22,1,0.36,1) both",
+        marquee: "marquee 28s linear infinite",
+        scan: "scan 2.4s ease-in-out infinite",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "pulse-glow": "pulse-glow 3s ease-in-out infinite",
