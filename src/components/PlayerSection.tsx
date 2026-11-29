@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { Play, Download, Link, Loader2, AlertCircle, FileVideo, Pause, Volume2, VolumeX, Maximize } from "lucide-react";
+import { Play, Download, Link, Loader2, AlertCircle, FileVideo, MonitorPlay } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 interface TeraBoxFile {
@@ -106,22 +107,11 @@ const PlayerSection = () => {
   };
 
   return (
-    <section id="player" className="relative py-24">
-      <div className="absolute left-0 top-0 h-px w-full bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
-
-      <div className="container mx-auto px-6">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2 className="font-display text-3xl font-bold md:text-4xl">
-            Paste Your <span className="text-primary">TeraBox Link</span>
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Enter the TeraBox video URL below and hit Enter to fetch video info.
-          </p>
-        </div>
-
+    <section id="player" className="relative pb-14 md:pb-16">
+      <div className="mx-auto max-w-6xl px-5 md:px-8">
         {/* URL Input */}
-        <div className="mx-auto mt-10 max-w-2xl">
-          <div className="relative flex items-center rounded-2xl border border-border bg-card p-2 transition-all focus-within:border-primary/50">
+        <div className="mx-auto max-w-3xl">
+          <div className="relative flex items-center gap-1 rounded-md border border-input bg-card p-1.5 transition-colors focus-within:border-ring">
             <Link className="ml-4 h-5 w-5 shrink-0 text-muted-foreground" />
             <input
               type="url"
@@ -129,32 +119,43 @@ const PlayerSection = () => {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleFetch()}
-              className="flex-1 bg-transparent px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              aria-label="TeraBox video URL"
+              className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             />
-            <button
+            <Button
               onClick={handleFetch}
               disabled={loading || !url.trim()}
-              className="flex shrink-0 items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-all hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
+              className="h-11 shrink-0 px-4 sm:px-6"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              {loading ? "Fetching..." : "Fetch"}
-            </button>
+              {loading ? "Fetching..." : "Watch video"}
+            </Button>
           </div>
 
           {error && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div role="alert" className="mt-4 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
               {error}
             </div>
           )}
         </div>
 
+        {!videoData && !loading && !error && (
+          <div className="mx-auto mt-6 max-w-3xl overflow-hidden rounded-md border border-border bg-card">
+            <div className="flex h-40 flex-col items-center justify-center gap-3 bg-grid md:h-48">
+              <MonitorPlay className="h-9 w-9 text-muted-foreground" strokeWidth={1} />
+              <span className="text-sm text-muted-foreground">No video selected</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Play className="h-3 w-3" />TeraBox web player</span><span className="font-mono">READY</span></div>
+          </div>
+        )}
+        {loading && <div role="status" className="mx-auto mt-6 flex h-48 max-w-3xl items-center justify-center gap-3 rounded-md border border-border bg-card text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Loading video details…</div>}
         {/* Video Result */}
         {videoData && activeVideo && (
-          <div className="mx-auto mt-10 max-w-4xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="mx-auto mt-10 max-w-3xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="overflow-hidden rounded-md border border-border bg-card">
               {/* Video Player / Thumbnail */}
-              <div className="relative aspect-video bg-black">
+              <div className="relative aspect-video bg-media">
                 {playing ? (
                   <>
                     <video
@@ -166,17 +167,17 @@ const PlayerSection = () => {
                       onError={() => setVideoError("Video playback failed because TeraBox rejected the stream. Refresh the backend TeraBox session cookie or try another public video link.")}
                     />
                     {videoError && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/80">
+                      <div className="absolute inset-0 flex items-center justify-center bg-media/80">
                         <div className="text-center px-6">
                           <AlertCircle className="mx-auto h-10 w-10 text-destructive mb-3" />
-                          <p className="text-sm text-muted-foreground">{videoError}</p>
-                          <button
+                          <p className="text-sm text-media-foreground">{videoError}</p>
+                          <Button
                             onClick={() => handleDownload(activeVideo)}
-                            className="mt-4 flex mx-auto items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
+                            className="mt-4 flex mx-auto items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
                           >
                             <Download className="h-4 w-4" />
                             Download Instead
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
@@ -190,8 +191,8 @@ const PlayerSection = () => {
                         <FileVideo className="h-16 w-16 text-muted-foreground/40" />
                       </div>
                     )}
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/30 transition-colors hover:bg-black/20">
-                      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary shadow-lg transition-transform hover:scale-110">
+                    <div className="absolute inset-0 flex items-center justify-center bg-media/30 transition-colors hover:bg-media/20">
+                      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary transition-colors hover:bg-primary/90">
                         <Play className="ml-1 h-8 w-8 fill-primary-foreground text-primary-foreground" />
                       </div>
                     </div>
@@ -207,13 +208,13 @@ const PlayerSection = () => {
                     <p className="mt-1 text-sm text-muted-foreground">Size: {activeVideo.size}</p>
                   </div>
                   <div className="flex gap-3">
-                    <button
+                    <Button
                       onClick={() => handleDownload(activeVideo)}
-                      className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:scale-105"
+                      className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                       <Download className="h-4 w-4" />
                       Download
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -226,13 +227,13 @@ const PlayerSection = () => {
                   All Files ({videoData.files.length})
                 </h4>
                 {videoData.files.map((file) => (
-                  <button
+                  <div
                     key={file.fsId}
-                    onClick={() => { setActiveVideo(file); setPlaying(false); setVideoError(""); }}
-                    className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-all ${
+                    className={`flex w-full items-center gap-3 rounded-md border p-3 text-left transition-colors ${
                       activeVideo.fsId === file.fsId ? "border-primary/50 bg-primary/5" : "border-border bg-card hover:border-primary/30"
                     }`}
                   >
+                    <Button variant="ghost" onClick={() => { setActiveVideo(file); setPlaying(false); setVideoError(""); }} className="h-auto min-w-0 flex-1 justify-start gap-4 whitespace-normal p-1 text-left">
                     {file.thumbnail ? (
                       <img src={file.thumbnail} alt="" className="h-12 w-16 rounded-lg object-cover" />
                     ) : (
@@ -242,11 +243,9 @@ const PlayerSection = () => {
                       <p className="truncate text-sm font-medium">{file.name}</p>
                       <p className="text-xs text-muted-foreground">{file.size}</p>
                     </div>
-                    <Download
-                      className="h-4 w-4 shrink-0 text-muted-foreground hover:text-primary cursor-pointer"
-                      onClick={(e) => { e.stopPropagation(); handleDownload(file); }}
-                    />
-                  </button>
+                    </Button>
+                    <Button variant="ghost" size="icon" aria-label={`Download ${file.name}`} title={`Download ${file.name}`} onClick={() => handleDownload(file)}><Download /></Button>
+                  </div>
                 ))}
               </div>
             )}

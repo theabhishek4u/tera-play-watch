@@ -1,41 +1,20 @@
-import { Zap, Shield, Download, Smartphone, Globe, Play } from "lucide-react";
-
+import { Download, Smartphone, Globe, Play, Files, Link2 } from "lucide-react";
 const features = [
-  { icon: Zap, title: "Lightning Fast", desc: "Instant video fetching with zero buffering delays." },
-  { icon: Shield, title: "Safe & Secure", desc: "No data stored. Your privacy is our priority." },
-  { icon: Download, title: "Easy Download", desc: "Download videos in original quality with one click." },
-  { icon: Smartphone, title: "Mobile Friendly", desc: "Works perfectly on any device, any screen size." },
-  { icon: Globe, title: "No Sign-Up", desc: "Use instantly without creating any account." },
-  { icon: Play, title: "Stream Directly", desc: "Play videos online without downloading first." },
+  { icon: Play, title: "A place to press play.", desc: "Watch available public videos directly in your browser." },
+  { icon: Download, title: "Keep a copy.", desc: "Download available video files from the same player." },
+  { icon: Smartphone, title: "Any screen. Same experience.", desc: "A considered viewing experience on desktop, tablet, and mobile." },
+  { icon: Globe, title: "No account needed.", desc: "Access the player without creating a Tera Player account." },
+  { icon: Files, title: "More than one video.", desc: "Browse files together when a shared link contains multiple videos." },
+  { icon: Link2, title: "Start with a link.", desc: "Bring a public TeraBox share link. No TeraBox app installation required." },
 ];
-
 const FeaturesSection = () => (
-  <section id="features" className="relative py-24">
-    <div className="absolute left-0 top-0 h-px w-full bg-gradient-to-r from-transparent via-accent/30 to-transparent" />
-    <div className="container mx-auto px-6">
-      <div className="text-center">
-        <h2 className="font-display text-3xl font-bold md:text-4xl">
-          Why <span className="text-primary">Tera Player</span>?
-        </h2>
-        <p className="mt-3 text-muted-foreground">Everything you need for seamless TeraBox playback.</p>
-      </div>
-
-      <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {features.map((f) => (
-          <div
-            key={f.title}
-            className="group rounded-2xl border border-border bg-card p-6 transition-all hover:border-primary/30 hover:glow-primary"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
-              <f.icon className="h-6 w-6" />
-            </div>
-            <h3 className="mt-4 font-display text-lg font-semibold">{f.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.desc}</p>
-          </div>
-        ))}
+  <section id="features" className="border-y border-border bg-card">
+    <div className="mx-auto max-w-6xl px-5 py-16 md:px-8 md:py-20">
+      <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end"><div><p className="section-label">02 / THE EXPERIENCE</p><h2 className="mt-4 text-3xl font-semibold leading-tight md:text-4xl">Less friction.<br />More watching.</h2></div><p className="max-w-sm text-sm leading-6 text-muted-foreground">One space for your shared videos.<br />Nothing between you and the next frame.</p></div>
+      <div className="mt-10 grid overflow-hidden rounded-md border border-border sm:grid-cols-2 lg:grid-cols-3">
+        {features.map((f, i) => <article key={f.title} className="relative border-b border-border p-7 last:border-b-0 sm:even:border-l lg:[&:nth-child(3n+2)]:border-l lg:[&:nth-child(3n)]:border-l lg:[&:nth-child(4)]:border-b-0 lg:[&:nth-child(5)]:border-b-0 lg:[&:nth-child(4)]:border-l-0"><div className="flex items-center justify-between"><f.icon className="h-6 w-6" strokeWidth={1.5} /><span className="font-mono text-xs text-muted-foreground">0{i + 1}</span></div><h3 className="mt-8 text-base font-semibold">{f.title}</h3><p className="mt-3 text-sm leading-6 text-muted-foreground">{f.desc}</p></article>)}
       </div>
     </div>
   </section>
 );
-
 export default FeaturesSection;

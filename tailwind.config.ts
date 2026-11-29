@@ -57,10 +57,7 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-        glow: {
-          primary: "hsl(var(--glow-primary))",
-          accent: "hsl(var(--glow-accent))",
-        },
+        media: { DEFAULT: "hsl(var(--media))", foreground: "hsl(var(--media-foreground))" },
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -68,8 +65,9 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        display: ['Space Grotesk', 'sans-serif'],
-        body: ['Inter', 'sans-serif'],
+        display: ['Geist', 'Arial', 'sans-serif'],
+        body: ['Geist', 'Arial', 'sans-serif'],
+        mono: ['Geist Mono', 'monospace'],
       },
       keyframes: {
         "accordion-down": {
