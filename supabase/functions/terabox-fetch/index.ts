@@ -31,17 +31,18 @@ Deno.serve(async (req) => {
     console.log('Fetching for surl:', surl);
 
     // PRIMARY: use ndus cookie with official TeraBox API
-    const ndus = Deno.env.get('TERABOX_NDUS');
-    if (ndus) {
-      try {
-        const direct = await fetchWithShareList(url.trim(), surl, ndus);
-        if (direct) {
-          console.log(`share-list success! Files: ${direct.files.length}`);
-          return jsonRes({ success: true, data: direct });
-        }
-      } catch (e) {
-        console.log('share-list failed:', e instanceof Error ? e.message : e);
+    const ndus = Deno.env.get('TERABOX_NDUS') || '';
+    // Public share listing + HLS stream works with or without a saved login.
+    try {
+      const direct = await fetchWithShareList(url.trim(), surl, ndus);
+      if (direct) {
+        console.log(`share-list success! Files: ${direct.files.length}`);
+        return jsonRes({ success: true, data: direct });
       }
+    } catch (e) {
+      console.log('share-list failed:', e instanceof Error ? e.message : e);
+    }
+    if (ndus) {
       try {
         const direct = await fetchFromSharePage(url.trim(), surl, ndus);
         if (direct) {
