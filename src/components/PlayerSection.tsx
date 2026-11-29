@@ -121,13 +121,16 @@ const PlayerSection = () => {
   };
 
   const handleDownload = (file: TeraBoxFile) => {
-    const proxyUrl = getProxyUrl(file);
+    const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+    const proxyUrl = getProxyUrl(file) || (file.streamUrl
+      ? `https://${projectId}.supabase.co/functions/v1/terabox-proxy?mode=download&name=${encodeURIComponent(file.name)}&dlink=${encodeURIComponent(file.streamUrl)}`
+      : "");
     const href = proxyUrl || videoData?.shareUrl || url.trim();
     if (!href) return;
     const a = document.createElement("a");
     a.href = href;
     if (proxyUrl) a.download = file.name;
-    a.target = "_blank";
+    if (!proxyUrl) a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.click();
   };
@@ -250,7 +253,7 @@ const PlayerSection = () => {
                       className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                       <Download className="h-4 w-4" />
-                      {activeVideo.dlink ? "Download" : "Download on TeraBox"}
+                      {activeVideo.dlink || activeVideo.streamUrl ? "Download" : "Download on TeraBox"}
                     </Button>
                   </div>
                 </div>

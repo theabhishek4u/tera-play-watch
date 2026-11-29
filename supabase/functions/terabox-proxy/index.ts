@@ -45,6 +45,42 @@ Deno.serve(async (req) => {
     const mode = url.searchParams.get('mode');
     console.log('Proxying', mode || 'file', target.hostname);
 
+    if (mode === 'download') {
+      const upstream = await fetch(target.toString(), {
+        headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/', 'Accept': '*/*' },
+      });
+      const text = await upstream.text();
+      if (!upstream.ok || !text.startsWith('#EXTM3U')) {
+        return new Response(JSON.stringify({ error: 'Stream not available' }), {
+          status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const segs = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+        .map((l) => new URL(l, target)).filter((u) => u.protocol === 'https:' && isTeraBoxHost(u.hostname));
+      const rawName = (url.searchParams.get('name') || 'video').replace(/[^\w.\- ()]+/g, '_');
+      const fileName = rawName.replace(/\.[^.]+$/, '') + '.ts';
+      const body = new ReadableStream({
+        async start(controller) {
+          try {
+            for (const seg of segs) {
+              const r = await fetch(seg.toString(), { headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/' } });
+              if (!r.ok || !r.body) throw new Error(`segment ${r.status}`);
+              const reader = r.body.getReader();
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                controller.enqueue(value);
+              }
+            }
+            controller.close();
+          } catch (e) { controller.error(e); }
+        },
+      });
+      return new Response(body, {
+        headers: { ...corsHeaders, 'Content-Type': 'video/mp2t', 'Content-Disposition': `attachment; filename="${fileName}"`, 'Cache-Control': 'no-store' },
+      });
+    }
+
     if (mode === 'm3u8') {
       const upstream = await fetch(target.toString(), {
         headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/', 'Accept': '*/*' },
