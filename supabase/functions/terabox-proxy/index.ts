@@ -1,3 +1,8 @@
+import { parseAllowedUrl, safeFetch } from '../_shared/hosts.ts';
+
+const MAX_SEGMENTS = 2000;
+const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024;
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, range, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
@@ -15,11 +20,6 @@ function getTeraBoxCookie(): string {
   return ndus ? `ndus=${ndus}; lang=en;` : 'lang=en;';
 }
 
-const ALLOWED_HOST_PARTS = ['terabox', '1024tera', 'freeterabox', 'teraboxcdn', 'dubox', 'nephobox', 'mirrobox', '4funbox', 'momerybox', 'tibibox'];
-function isTeraBoxHost(host: string): boolean {
-  const h = host.toLowerCase();
-  return ALLOWED_HOST_PARTS.some((p) => h.includes(p));
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -34,19 +34,20 @@ Deno.serve(async (req) => {
       return new Response('Missing dlink parameter', { status: 400, headers: corsHeaders });
     }
 
-    const decoded = decodeURIComponent(dlink);
-    let target: URL;
-    try { target = new URL(decoded); } catch {
-      return new Response('Invalid URL', { status: 400, headers: corsHeaders });
-    }
-    if (target.protocol !== 'https:' || !isTeraBoxHost(target.hostname)) {
+    if (dlink.length > 4096) return new Response('Invalid URL', { status: 400, headers: corsHeaders });
+    const target = parseAllowedUrl(dlink);
+    if (!target) {
       return new Response('Host not allowed', { status: 403, headers: corsHeaders });
     }
+    const decoded = target.toString();
     const mode = url.searchParams.get('mode');
-    console.log('Proxying', mode || 'file', target.hostname);
+    if (mode && mode !== 'm3u8' && mode !== 'download') {
+      return new Response('Invalid mode', { status: 400, headers: corsHeaders });
+    }
+    console.log('Proxying', mode || 'file');
 
     if (mode === 'download') {
-      const upstream = await fetch(target.toString(), {
+      const upstream = await safeFetch(target.toString(), {
         headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/', 'Accept': '*/*' },
       });
       const text = await upstream.text();
@@ -56,19 +57,27 @@ Deno.serve(async (req) => {
         });
       }
       const segs = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-        .map((l) => new URL(l, target)).filter((u) => u.protocol === 'https:' && isTeraBoxHost(u.hostname));
+        .map((l) => parseAllowedUrl(new URL(l, target).toString())).filter((u): u is URL => !!u);
+      if (segs.length === 0 || segs.length > MAX_SEGMENTS) {
+        return new Response(JSON.stringify({ error: 'Stream not available' }), {
+          status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
       const rawName = (url.searchParams.get('name') || 'video').replace(/[^\w.\- ()]+/g, '_');
       const fileName = rawName.replace(/\.[^.]+$/, '') + '.ts';
       const body = new ReadableStream({
         async start(controller) {
+          let total = 0;
           try {
             for (const seg of segs) {
-              const r = await fetch(seg.toString(), { headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/' } });
+              const r = await safeFetch(seg.toString(), { headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/' } }, 5, 30000);
               if (!r.ok || !r.body) throw new Error(`segment ${r.status}`);
               const reader = r.body.getReader();
               while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
+                total += value.byteLength;
+                if (total > MAX_DOWNLOAD_BYTES) throw new Error('too_large');
                 controller.enqueue(value);
               }
             }
@@ -82,13 +91,13 @@ Deno.serve(async (req) => {
     }
 
     if (mode === 'm3u8') {
-      const upstream = await fetch(target.toString(), {
+      const upstream = await safeFetch(target.toString(), {
         headers: { 'User-Agent': UA, 'Referer': 'https://dm.terabox.app/', 'Accept': '*/*' },
       });
       const text = await upstream.text();
       if (!upstream.ok || !text.startsWith('#EXTM3U')) {
-        console.error('Playlist error:', upstream.status, text.slice(0, 200));
-        return new Response(JSON.stringify({ error: 'Stream not available', detail: text.slice(0, 200) }), {
+        console.error('Playlist error:', upstream.status);
+        return new Response(JSON.stringify({ error: 'Stream not available' }), {
           status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
@@ -96,8 +105,8 @@ Deno.serve(async (req) => {
       const rewritten = text.split('\n').map((line) => {
         const l = line.trim();
         if (!l || l.startsWith('#')) return line;
-        const abs = new URL(l, target).toString();
-        return `${self}?dlink=${encodeURIComponent(abs)}`;
+        const abs = parseAllowedUrl(new URL(l, target).toString());
+        return abs ? `${self}?dlink=${encodeURIComponent(abs.toString())}` : '#';
       }).join('\n');
       return new Response(rewritten, {
         headers: { ...corsHeaders, 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' },
@@ -119,13 +128,12 @@ Deno.serve(async (req) => {
       headers['Range'] = rangeHeader;
     }
 
-    const res = await fetch(decoded, {
-      headers,
-      redirect: 'follow',
-    });
+    // Every redirect hop is re-validated, so the session cookie never leaves TeraBox hosts.
+    const res = await safeFetch(decoded, { headers }, 5, 30000);
 
     if (!res.ok && res.status !== 206) {
-      console.error('Upstream error:', res.status, res.statusText);
+      console.error('Upstream error:', res.status);
+      await res.body?.cancel();
       return new Response(JSON.stringify({ error: `Upstream returned ${res.status}` }), {
         status: res.status,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -154,7 +162,7 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('Proxy error:', error);
+    console.error('Proxy error:', error instanceof Error ? error.message : 'unknown');
     return new Response(JSON.stringify({ error: 'Proxy failed' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

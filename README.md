@@ -1,73 +1,25 @@
-# Welcome to your Lovable project
+# Tera Player
 
-## Project info
+Paste a public TeraBox share link to watch it in the browser or download it.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Stack
+- Vite + React + TypeScript + Tailwind (frontend, `src/`)
+- Lovable Cloud edge functions (`supabase/functions/`)
+  - `terabox-fetch` – reads a public share and returns file info + an HLS stream URL
+  - `terabox-proxy` – relays the HLS playlist/segments and builds downloads
+  - `_shared/hosts.ts` – the single allowlist of TeraBox domains; every outbound request and redirect hop is checked against it
 
-## How can I edit this code?
+## Configuration
+- `TERABOX_NDUS` (optional backend secret): a TeraBox session cookie. Store it only as a backend secret; never commit it or put it in a `VITE_` variable. It is only sent to allowlisted TeraBox hosts.
+- `.env` holds only the public project URL and publishable key.
 
-There are several ways of editing your application.
+## Scripts
+- `npm run dev` / `npm run build` – plain Vite, no pre-build scripts
+- `npm test` – Vitest (mocked backend, synthetic data, no network)
+- Edge function tests: `supabase/functions/_shared/hosts_test.ts` (Deno)
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
-```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+## Known limits
+- TeraBox has no official API; changes on their side can break playback.
+- Private, deleted or password-protected shares are not supported.
+- The backend has no built-in rate limiting yet; the proxy caps segment count and download size and times out upstream calls.
+- Downloads are saved as `.ts` (MPEG-TS) files.

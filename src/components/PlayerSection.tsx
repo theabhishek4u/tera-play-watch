@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { Play, Download, Link, Loader2, AlertCircle, FileVideo, MonitorPlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { isTeraBoxUrl } from "@/lib/terabox";
 
 interface TeraBoxFile {
   name: string;
@@ -31,15 +32,18 @@ const PlayerSection = () => {
   const [playing, setPlaying] = useState(false);
   const [videoError, setVideoError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
+  const requestIdRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const handleFetch = async () => {
-    if (!url.trim()) return;
+    if (!url.trim() || inFlightRef.current) return;
 
-    const validDomains = ["terabox", "1024tera", "freeterabox", "teraboxlink", "teraboxshare"];
-    if (!validDomains.some(d => url.includes(d))) {
+    if (!isTeraBoxUrl(url)) {
       setError("Please enter a valid TeraBox URL.");
       return;
     }
+    const requestId = ++requestIdRef.current;
+    inFlightRef.current = true;
 
     setLoading(true);
     setError("");
@@ -52,9 +56,10 @@ const PlayerSection = () => {
       const { data, error: fnError } = await supabase.functions.invoke("terabox-fetch", {
         body: { url: url.trim() },
       });
+      if (requestId !== requestIdRef.current) return;
 
       if (fnError) {
-        setError("TeraBox link fetch failed. Please refresh the TeraBox session cookie in backend secrets and try again.");
+        setError("We couldn't read this TeraBox link. Make sure it is public and try again.");
         return;
       }
 
@@ -69,10 +74,13 @@ const PlayerSection = () => {
         setActiveVideo(firstPlayableVideo);
         setPlaying(Boolean(firstPlayableVideo?.streamUrl || firstPlayableVideo?.dlink));
       }
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch {
+      if (requestId === requestIdRef.current) setError("We couldn't reach the player service. Check your connection and try again.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
@@ -95,7 +103,7 @@ const PlayerSection = () => {
     const hlsSrc = getStreamProxyUrl(activeVideo);
     if (!hlsSrc) {
       video.src = getProxyUrl(activeVideo);
-      return;
+      return () => { video.removeAttribute("src"); video.load(); };
     }
     if (Hls.isSupported()) {
       const hls = new Hls();
@@ -109,7 +117,7 @@ const PlayerSection = () => {
     }
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsSrc;
-      return;
+      return () => { video.removeAttribute("src"); video.load(); };
     }
     setVideoError("Your browser cannot play this stream. Open it on TeraBox instead.");
   }, [playing, activeVideo]);
@@ -211,10 +219,7 @@ const PlayerSection = () => {
                         <div className="text-center px-6">
                           <AlertCircle className="mx-auto h-10 w-10 text-destructive mb-3" />
                           <p className="text-sm text-media-foreground">{videoError}</p>
-                          <Button
-                            onClick={() => handleDownload(activeVideo)}
-                            className="mt-4 flex mx-auto items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground"
-                          >
+                          <Button onClick={() => handleDownload(activeVideo)} className="mx-auto mt-4">
                             <Download className="h-4 w-4" />
                             Download Instead
                           </Button>
@@ -223,9 +228,9 @@ const PlayerSection = () => {
                     )}
                   </>
                 ) : (
-                  <div className="relative h-full w-full cursor-pointer" onClick={handlePlay}>
+                  <button type="button" aria-label={`Play ${activeVideo.name}`} className="relative block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" onClick={handlePlay}>
                     {activeVideo.thumbnail ? (
-                      <img src={activeVideo.thumbnail} alt={activeVideo.name} className="h-full w-full object-cover" />
+                      <img src={activeVideo.thumbnail} alt="" className="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-muted/50">
                         <FileVideo className="h-16 w-16 text-muted-foreground/40" />
@@ -236,7 +241,7 @@ const PlayerSection = () => {
                         <Play className="ml-1 h-8 w-8 fill-primary-foreground text-primary-foreground" />
                       </div>
                     </div>
-                  </div>
+                  </button>
                 )}
               </div>
 
@@ -248,10 +253,7 @@ const PlayerSection = () => {
                     <p className="mt-1 text-sm text-muted-foreground">Size: {activeVideo.size}</p>
                   </div>
                   <div className="flex gap-3">
-                    <Button
-                      onClick={() => handleDownload(activeVideo)}
-                      className="flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                    >
+                    <Button onClick={() => handleDownload(activeVideo)}>
                       <Download className="h-4 w-4" />
                       {activeVideo.dlink || activeVideo.streamUrl ? "Download" : "Download on TeraBox"}
                     </Button>

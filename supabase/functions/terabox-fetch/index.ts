@@ -1,3 +1,4 @@
+import { parseAllowedUrl, safeFetch } from '../_shared/hosts.ts';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
@@ -5,11 +6,6 @@ const corsHeaders = {
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-const APIS = [
-  { name: 'ashlynn', url: (teraUrl: string) => `https://ashlynn.serv00.net/Ashlynnterabox.php/?url=${encodeURIComponent(teraUrl)}` },
-  { name: 'darkhacker', url: (teraUrl: string) => `https://teraboxapi2.darkhacker7301.workers.dev/?url=${encodeURIComponent(teraUrl)}` },
-  { name: 'tera-core', url: (teraUrl: string) => `https://tera-core.vercel.app/api2?url=${encodeURIComponent(teraUrl)}` },
-];
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -17,10 +13,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { url } = await req.json();
-
-    if (!url) {
-      return jsonRes({ success: false, error: 'URL is required' }, 400);
+    const body = await req.json().catch(() => null);
+    const url = typeof body?.url === 'string' ? body.url.trim() : '';
+    if (!url || url.length > 2048 || !parseAllowedUrl(url)) {
+      return jsonRes({ success: false, error: 'Please paste a valid https TeraBox share link.' }, 400);
     }
 
     const surl = await extractSurl(url.trim());
@@ -28,7 +24,7 @@ Deno.serve(async (req) => {
       return jsonRes({ success: false, error: 'Could not extract share code from URL' }, 400);
     }
 
-    console.log('Fetching for surl:', surl);
+    console.log('Fetching share');
 
     // PRIMARY: use ndus cookie with official TeraBox API
     const ndus = Deno.env.get('TERABOX_NDUS') || '';
@@ -40,7 +36,7 @@ Deno.serve(async (req) => {
         return jsonRes({ success: true, data: direct });
       }
     } catch (e) {
-      console.log('share-list failed:', e instanceof Error ? e.message : e);
+      console.log('share-list failed:', e instanceof Error ? e.name : 'error');
     }
     if (ndus) {
       try {
@@ -50,7 +46,7 @@ Deno.serve(async (req) => {
           return jsonRes({ success: true, data: direct });
         }
       } catch (e) {
-        console.log('share-page failed:', e instanceof Error ? e.message : e);
+        console.log('share-page failed:', e instanceof Error ? e.name : 'error');
       }
       try {
         const direct = await fetchWithCookie(surl, ndus);
@@ -59,39 +55,10 @@ Deno.serve(async (req) => {
           return jsonRes({ success: true, data: direct });
         }
       } catch (e) {
-        console.log('cookie path failed:', e instanceof Error ? e.message : e);
+        console.log('cookie path failed:', e instanceof Error ? e.name : 'error');
       }
     } else {
-      console.log('No TERABOX_NDUS cookie set — falling back to public APIs');
-    }
-
-    // FALLBACK: third-party APIs
-    for (const api of APIS) {
-      try {
-        console.log(`Trying ${api.name}...`);
-        const apiUrl = api.url(url.trim());
-        const res = await fetch(apiUrl, {
-          headers: { 'User-Agent': UA },
-          signal: AbortSignal.timeout(15000),
-        });
-
-        if (!res.ok) {
-          console.log(`${api.name} returned ${res.status}`);
-          continue;
-        }
-
-        const data = await res.json();
-        const parsed = parseApiResponse(api.name, data, surl);
-
-        if (parsed) {
-          console.log(`${api.name} success! Files: ${parsed.files.length}`);
-          return jsonRes({ success: true, data: parsed });
-        }
-
-        console.log(`${api.name} returned no usable data`);
-      } catch (e) {
-        console.log(`${api.name} error:`, e instanceof Error ? e.message : e);
-      }
+      console.log('No saved TeraBox session');
     }
 
     return jsonRes({
@@ -102,11 +69,11 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
-    console.error('Error:', error);
+    console.error('fetch failed:', error instanceof Error ? error.name : 'unknown');
     return jsonRes({
       success: false,
       fallback: true,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: 'Something went wrong while reading this link. Please try again.',
       code: 'TERABOX_FUNCTION_ERROR',
     });
   }
@@ -125,7 +92,7 @@ async function extractSurl(rawUrl: string): Promise<string> {
       if (s) return s;
     }
     // Follow redirect to resolve final URL
-    const r = await fetch(rawUrl, { redirect: 'follow', headers: { 'User-Agent': UA } });
+    const r = await safeFetch(rawUrl, { headers: { 'User-Agent': UA } });
     const finalUrl = new URL(r.url);
     let s = finalUrl.searchParams.get('surl') || '';
     if (!s) {
@@ -146,7 +113,7 @@ async function fetchWithShareList(rawUrl: string, surl: string, ndus: string): P
   const cookie = makeTeraCookie(ndus);
   const shorturl = surl.startsWith('1') ? surl.slice(1) : surl;
   const pageUrl = `https://dm.terabox.app/sharing/link?surl=${encodeURIComponent(surl)}`;
-  const pageRes = await fetch(pageUrl, {
+  const pageRes = await safeFetch(pageUrl, {
     headers: {
       'User-Agent': UA,
       'Cookie': cookie,
@@ -154,7 +121,6 @@ async function fetchWithShareList(rawUrl: string, surl: string, ndus: string): P
       'Accept-Language': 'en-US,en;q=0.9',
       'Referer': 'https://www.terabox.app/',
     },
-    redirect: 'follow',
   });
 
   if (!pageRes.ok) throw new Error(`share landing ${pageRes.status}`);
@@ -187,7 +153,7 @@ async function fetchWithShareList(rawUrl: string, surl: string, ndus: string): P
   });
   if (!listRes.ok) throw new Error(`share/list ${listRes.status}`);
   const listData = await listRes.json();
-  console.log('share/list errno:', listData?.errno, 'files:', listData?.list?.length || 0, 'errmsg:', listData?.errmsg || '');
+  console.log('share/list errno:', listData?.errno, 'files:', listData?.list?.length || 0);
 
   if (listData?.errno !== 0 || !listData?.list?.length) return null;
   const files = await collectShareFiles(shorturl, listData, cookie, pageUrl, jsToken, listData.list);
@@ -379,7 +345,7 @@ async function fetchFromSharePage(rawUrl: string, surl: string, ndus: string): P
     'Accept-Language': 'en-US,en;q=0.9',
   };
 
-  const res = await fetch(rawUrl, { headers, redirect: 'follow' });
+  const res = await safeFetch(rawUrl, { headers });
   if (!res.ok) throw new Error(`share page ${res.status}`);
   const html = await res.text();
 
@@ -439,7 +405,7 @@ async function fetchFromSharePage(rawUrl: string, surl: string, ndus: string): P
         dlink = dlData?.list?.[0]?.dlink || '';
         console.log('share/download errno:', dlData?.errno, 'has dlink:', !!dlink);
       } catch (e) {
-        console.log('share/download error', e instanceof Error ? e.message : e);
+        console.log('share/download error', e instanceof Error ? e.name : 'error');
       }
     }
 
@@ -481,7 +447,7 @@ async function _fetchWithCookieImpl(surl: string, ndus: string): Promise<{ title
         console.log(`shorturlinfo ${host} sv=${sv} errno=${d?.errno} files=${d?.list?.length || 0}`);
         if (d?.errno === 0 && d?.list?.length) { info = d; break; }
       } catch (e) {
-        console.log('shorturlinfo error', e instanceof Error ? e.message : e);
+        console.log('shorturlinfo error', e instanceof Error ? e.name : 'error');
       }
     }
     if (info) break;
@@ -509,7 +475,7 @@ async function _fetchWithCookieImpl(surl: string, ndus: string): Promise<{ title
       dlink = dlData?.list?.[0]?.dlink || '';
       console.log('share/download errno:', dlData?.errno, 'has dlink:', !!dlink);
     } catch (e) {
-      console.log('share/download error', e instanceof Error ? e.message : e);
+      console.log('share/download error', e instanceof Error ? e.name : 'error');
     }
 
     files.push({
