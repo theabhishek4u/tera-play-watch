@@ -72,6 +72,11 @@ export default {
       keyframes: {
         "fade-up": { from: { opacity: "0", transform: "translateY(16px)" }, to: { opacity: "1", transform: "translateY(0)" } },
         marquee: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },
+        typing: { from: { width: "0" }, to: { width: "100%" } },
+        progress: { from: { transform: "scaleX(0)" }, to: { transform: "scaleX(1)" } },
+        blink: { "0%, 100%": { opacity: "1" }, "50%": { opacity: "0" } },
+        press: { "0%, 100%": { transform: "scale(1)" }, "50%": { transform: "scale(0.93)" } },
+        "grid-drift": { from: { backgroundPosition: "0 0" }, to: { backgroundPosition: "64px 64px" } },
         "scan": { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(400%)" } },
         "accordion-down": {
           from: { height: "0" },
@@ -93,6 +98,8 @@ export default {
       animation: {
         "fade-up": "fade-up 0.7s cubic-bezier(0.22,1,0.36,1) both",
         marquee: "marquee 28s linear infinite",
+        blink: "blink 1s steps(1) infinite",
+        "grid-drift": "grid-drift 12s linear infinite",
         scan: "scan 2.4s ease-in-out infinite",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",

@@ -40,6 +40,39 @@
     --sidebar-border: 0 0% 90%;
     --sidebar-ring: 212 100% 48%;
   }
+  .dark {
+    --background: 0 0% 4%;
+    --foreground: 0 0% 93%;
+    --card: 0 0% 7%;
+    --card-foreground: 0 0% 93%;
+    --popover: 0 0% 7%;
+    --popover-foreground: 0 0% 93%;
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 78%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 14%;
+    --accent-foreground: 0 0% 93%;
+    --destructive: 0 90% 64%;
+    --destructive-foreground: 0 0% 4%;
+    --border: 0 0% 16%;
+    --input: 0 0% 22%;
+    --ring: 212 100% 62%;
+    --media: 0 0% 0%;
+    --media-foreground: 0 0% 95%;
+    --sidebar-background: 0 0% 4%;
+    --sidebar-foreground: 0 0% 78%;
+    --sidebar-primary: 0 0% 93%;
+    --sidebar-primary-foreground: 0 0% 4%;
+    --sidebar-accent: 0 0% 14%;
+    --sidebar-accent-foreground: 0 0% 93%;
+    --sidebar-border: 0 0% 16%;
+    --sidebar-ring: 212 100% 62%;
+  }
+  :root { color-scheme: light; }
+  .dark { color-scheme: dark; }
   * { @apply border-border; letter-spacing: 0; }
   html { scroll-behavior: smooth; scroll-padding-top: 88px; }
   body { @apply bg-background text-foreground; font-family: 'Geist', Arial, sans-serif; }
@@ -52,9 +85,18 @@
   }
   .reveal { opacity: 0; transform: translateY(16px); transition: opacity .7s cubic-bezier(.22,1,.36,1), transform .7s cubic-bezier(.22,1,.36,1); }
   .reveal.is-visible { opacity: 1; transform: none; }
+  .theme-fade, .theme-fade * { transition: background-color .35s ease, border-color .35s ease, color .35s ease !important; }
   .section-label { @apply font-mono text-xs uppercase text-muted-foreground; }
 }
+/* Theme switch: the new theme grows as a circle from the toggle button. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: theme-reveal .55s cubic-bezier(.22,1,.36,1); }
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 0)); }
+  to { clip-path: circle(150vmax at var(--theme-x, 50%) var(--theme-y, 0)); }
+}
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) { animation: none; }
   html { scroll-behavior: auto; }
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
 }

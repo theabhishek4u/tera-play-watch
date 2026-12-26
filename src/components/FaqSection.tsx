@@ -11,7 +11,7 @@ const faqs = [
 const FaqSection = () => (
   <section id="faq" className="border-y border-border bg-card">
     <div className="mx-auto grid max-w-6xl gap-10 px-5 py-16 md:grid-cols-[1fr_1.6fr] md:px-8 md:py-24">
-      <Reveal><p className="section-label">05 / FAQ</p><h2 className="mt-4 text-3xl font-semibold leading-tight md:text-4xl">Questions,<br />answered.</h2></Reveal>
+      <Reveal><p className="section-label">04 / FAQ</p><h2 className="mt-4 text-3xl font-semibold leading-tight md:text-4xl">Questions,<br />answered.</h2></Reveal>
       <Reveal delay={100}>
         <Accordion type="single" collapsible className="border-t border-border">
           {faqs.map((f, i) => <AccordionItem key={f.q} value={`f${i}`}><AccordionTrigger className="text-left text-base">{f.q}</AccordionTrigger><AccordionContent className="text-sm leading-6 text-muted-foreground">{f.a}</AccordionContent></AccordionItem>)}

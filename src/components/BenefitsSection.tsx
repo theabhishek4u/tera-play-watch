@@ -16,7 +16,7 @@ const BenefitsSection = () => (
   <section id="benefits" className="mx-auto max-w-6xl px-5 py-16 md:px-8 md:py-24">
     <div className="grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-16">
       <Reveal>
-        <p className="section-label">04 / WHY TERA PLAYER</p>
+        <p className="section-label">03 / WHY TERA PLAYER</p>
         <h2 className="mt-4 text-3xl font-semibold leading-tight md:text-4xl">Your time is<br />worth more.</h2>
         <p className="mt-5 max-w-md text-base leading-7 text-muted-foreground">The TeraBox app asks you to install, sign in and wait. Tera Player skips all of it, so the video is the first thing you see.</p>
         <dl className="mt-8 grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-card">
