@@ -87,6 +87,14 @@
   .reveal.is-visible { opacity: 1; transform: none; }
   .theme-fade, .theme-fade * { transition: background-color .35s ease, border-color .35s ease, color .35s ease !important; }
   .section-label { @apply font-mono text-xs uppercase text-muted-foreground; }
+  .domains-window { overflow: hidden; mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent); }
+  .domains-track { display: flex; width: max-content; animation: domains-slide 75s linear infinite; }
+  .domains-group { display: flex; gap: 1rem; padding: .25rem 1rem .25rem 0; }
+  .domains-window:hover .domains-track { animation-play-state: paused; }
+}
+@keyframes domains-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 /* Theme switch: the new theme grows as a circle from the toggle button. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
@@ -96,6 +104,9 @@
   to { clip-path: circle(150vmax at var(--theme-x, 50%) var(--theme-y, 0)); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .domains-window { overflow-x: auto; mask-image: none; }
+  .domains-track { animation: none; }
+  .domains-copy { display: none; }
   ::view-transition-new(root) { animation: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
