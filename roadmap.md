@@ -4,4 +4,4 @@
 - [x] Retry and "Open on TeraBox" when a link or stream fails.
 - [x] Privacy, Terms and Support pages linked from the footer.
 - [ ] Show whether the full video or only part of it was received (needs a long public test link to measure).
-- [ ] Contact address on the Support page (waiting for the owner's support email).
+- [x] Contact address on the Support page.
