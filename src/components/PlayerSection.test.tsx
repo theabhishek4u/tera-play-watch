@@ -48,6 +48,31 @@ describe("PlayerSection", () => {
     expect(alert).not.toHaveTextContent("stack trace");
   });
 
+  it("offers a retry and the TeraBox link when a link cannot be read", async () => {
+    invoke.mockResolvedValue({ data: { success: false, error: "Not available" }, error: null });
+    render(<PlayerSection />);
+    type(LINK);
+    fireEvent.click(screen.getByRole("button", { name: /watch video/i }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("link", { name: "Open on TeraBox" })).toHaveAttribute("href", LINK);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  });
+
+  it("reports a failed download and lets the user retry it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "Stream not available" }), { status: 502, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    invoke.mockResolvedValue({ data: { success: true, data: { title: "t", files: [{ ...file, dlink: "https://d.terabox.com/file/1" }] } }, error: null });
+    render(<PlayerSection />);
+    type(LINK);
+    fireEvent.click(screen.getByRole("button", { name: /watch video/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+    expect(await screen.findByText(/Download failed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry download" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    vi.unstubAllGlobals();
+  });
+
   it("lets keyboard users start playback with a real button", async () => {
     invoke.mockResolvedValue({ data: { success: true, data: { title: "t", files: [file] } }, error: null });
     render(<PlayerSection />);

@@ -1,5 +1,7 @@
-# Landing refresh
-- [x] Remove the marked labels and the top "Open player" button.
-- [x] Add light and dark mode with an animated switch.
-- [x] Redesign the top navigation bar.
-- [x] Show how to use the player with an animated walkthrough.
+# Launch essentials
+- [x] Supported-link cards with an icon above each name.
+- [x] Download progress, cancel, failure message and retry.
+- [x] Retry and "Open on TeraBox" when a link or stream fails.
+- [x] Privacy, Terms and Support pages linked from the footer.
+- [ ] Show whether the full video or only part of it was received (needs a long public test link to measure).
+- [ ] Contact address on the Support page (waiting for the owner's support email).

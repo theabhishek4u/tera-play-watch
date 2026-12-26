@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import Hls from "hls.js";
-import { Play, Download, Link, Loader2, AlertCircle, FileVideo, MonitorPlay } from "lucide-react";
+import { Play, Download, Link, Loader2, AlertCircle, FileVideo, MonitorPlay, RotateCw, ExternalLink, X, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { isTeraBoxUrl } from "@/lib/terabox";
+import { saveFromUrl, formatBytes, IN_PAGE_DOWNLOAD_LIMIT } from "@/lib/download";
 
 interface TeraBoxFile {
   name: string;
@@ -34,6 +35,14 @@ const PlayerSection = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const requestIdRef = useRef(0);
   const inFlightRef = useRef(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [download, setDownload] = useState<{ fsId: string; name: string; received: number; total: number } | null>(null);
+  const [downloadNote, setDownloadNote] = useState<{ kind: "done" | "error" | "started"; text: string; file?: TeraBoxFile } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const teraboxHref = videoData?.shareUrl || (isTeraBoxUrl(url) ? url.trim() : "");
 
   const handleFetch = async () => {
     if (!url.trim() || inFlightRef.current) return;
@@ -51,6 +60,8 @@ const PlayerSection = () => {
     setActiveVideo(null);
     setPlaying(false);
     setVideoError("");
+    abortRef.current?.abort();
+    setDownloadNote(null);
 
     try {
       const { data, error: fnError } = await supabase.functions.invoke("terabox-fetch", {
@@ -120,7 +131,7 @@ const PlayerSection = () => {
       return () => { video.removeAttribute("src"); video.load(); };
     }
     setVideoError("Your browser cannot play this stream. Open it on TeraBox instead.");
-  }, [playing, activeVideo]);
+  }, [playing, activeVideo, retryKey]);
 
   const handlePlay = () => {
     if (!activeVideo) return;
@@ -128,19 +139,43 @@ const PlayerSection = () => {
     setPlaying(true);
   };
 
-  const handleDownload = (file: TeraBoxFile) => {
+  const handleDownload = async (file: TeraBoxFile) => {
+    if (download) return;
     const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
-    const proxyUrl = getProxyUrl(file) || (file.streamUrl
+    const direct = getProxyUrl(file);
+    const proxyUrl = direct || (file.streamUrl
       ? `https://${projectId}.supabase.co/functions/v1/terabox-proxy?mode=download&name=${encodeURIComponent(file.name)}&dlink=${encodeURIComponent(file.streamUrl)}`
       : "");
     const href = proxyUrl || videoData?.shareUrl || url.trim();
     if (!href) return;
-    const a = document.createElement("a");
-    a.href = href;
-    if (proxyUrl) a.download = file.name;
-    if (!proxyUrl) a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.click();
+    setDownloadNote(null);
+    // No file to fetch here, or one too large to hold in the page: let the browser take over.
+    if (!proxyUrl || file.sizeBytes > IN_PAGE_DOWNLOAD_LIMIT) {
+      const a = document.createElement("a");
+      a.href = href;
+      if (proxyUrl) a.download = file.name;
+      if (!proxyUrl) a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.click();
+      if (proxyUrl) setDownloadNote({ kind: "started", text: "Download started. Check your browser's downloads." });
+      return;
+    }
+    // The stream is saved as an MPEG-TS file, so name it that way.
+    const saveName = direct ? file.name : file.name.replace(/\.[^.]+$/, "") + ".ts";
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setDownload({ fsId: file.fsId, name: file.name, received: 0, total: 0 });
+    try {
+      await saveFromUrl(proxyUrl, saveName, {
+        signal: controller.signal,
+        onProgress: (received, total) => setDownload((d) => d && { ...d, received, total }),
+      });
+      setDownloadNote({ kind: "done", text: `Saved ${saveName} to your downloads.` });
+    } catch {
+      if (!controller.signal.aborted) setDownloadNote({ kind: "error", text: "Download failed. TeraBox did not send the file.", file });
+    } finally {
+      setDownload(null);
+    }
   };
 
   const toggleFullscreen = () => {
@@ -181,8 +216,14 @@ const PlayerSection = () => {
 
           {error && (
             <div role="alert" className="mt-4 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {error}
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p>{error}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={handleFetch}><RotateCw />Try again</Button>
+                  {teraboxHref && <Button asChild variant="ghost" size="sm"><a href={teraboxHref} target="_blank" rel="noopener noreferrer"><ExternalLink />Open on TeraBox</a></Button>}
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -219,10 +260,11 @@ const PlayerSection = () => {
                         <div className="text-center px-6">
                           <AlertCircle className="mx-auto h-10 w-10 text-destructive mb-3" />
                           <p className="text-sm text-media-foreground">{videoError}</p>
-                          <Button onClick={() => handleDownload(activeVideo)} className="mx-auto mt-4">
-                            <Download className="h-4 w-4" />
-                            Download Instead
-                          </Button>
+                          <div className="mt-4 flex flex-wrap justify-center gap-2">
+                            <Button onClick={() => { setVideoError(""); setRetryKey((k) => k + 1); }}><RotateCw />Try again</Button>
+                            <Button variant="secondary" onClick={() => handleDownload(activeVideo)}><Download />Download instead</Button>
+                            {teraboxHref && <Button asChild variant="secondary"><a href={teraboxHref} target="_blank" rel="noopener noreferrer"><ExternalLink />Open on TeraBox</a></Button>}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -252,13 +294,33 @@ const PlayerSection = () => {
                     <h3 className="truncate font-display font-semibold text-foreground">{activeVideo.name}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">Size: {activeVideo.size}</p>
                   </div>
-                  <div className="flex gap-3">
-                    <Button onClick={() => handleDownload(activeVideo)}>
-                      <Download className="h-4 w-4" />
-                      {activeVideo.dlink || activeVideo.streamUrl ? "Download" : "Download on TeraBox"}
+                  <div className="flex shrink-0 flex-wrap gap-3">
+                    <Button onClick={() => handleDownload(activeVideo)} disabled={!!download}>
+                      {download ? <Loader2 className="animate-spin" /> : <Download />}
+                      {download ? "Downloading…" : activeVideo.dlink || activeVideo.streamUrl ? "Download" : "Download on TeraBox"}
                     </Button>
+                    {teraboxHref && (activeVideo.dlink || activeVideo.streamUrl) && <Button asChild variant="outline"><a href={teraboxHref} target="_blank" rel="noopener noreferrer"><ExternalLink />TeraBox</a></Button>}
                   </div>
                 </div>
+                {download && (
+                  <div role="status" className="mt-4 animate-fade-up rounded-md border border-border bg-background p-3">
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate">Downloading {download.name}</span>
+                      <Button variant="ghost" size="sm" onClick={() => abortRef.current?.abort()}><X />Cancel</Button>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                      <div className={download.total ? "h-full rounded-full bg-primary transition-[width] duration-200" : "h-full w-1/3 animate-pulse rounded-full bg-primary"} style={download.total ? { width: `${Math.min(100, (download.received / download.total) * 100)}%` } : undefined} />
+                    </div>
+                    <p className="mt-2 font-mono text-xs text-muted-foreground">{formatBytes(download.received)}{download.total ? ` of ${formatBytes(download.total)}` : " received"}</p>
+                  </div>
+                )}
+                {!download && downloadNote && (
+                  <div role={downloadNote.kind === "error" ? "alert" : "status"} className={`mt-4 flex animate-fade-up flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2.5 text-sm ${downloadNote.kind === "error" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-border bg-background text-muted-foreground"}`}>
+                    {downloadNote.kind === "error" ? <AlertCircle className="h-4 w-4 shrink-0" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                    <span className="min-w-0 flex-1">{downloadNote.text}</span>
+                    {downloadNote.file && <Button variant="outline" size="sm" onClick={() => handleDownload(downloadNote.file!)}><RotateCw />Retry download</Button>}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -286,7 +348,7 @@ const PlayerSection = () => {
                       <p className="text-xs text-muted-foreground">{file.size}</p>
                     </div>
                     </Button>
-                    <Button variant="ghost" size="icon" aria-label={`Download ${file.name}`} title={`Download ${file.name}`} onClick={() => handleDownload(file)}><Download /></Button>
+                    <Button variant="ghost" size="icon" aria-label={`Download ${file.name}`} title={`Download ${file.name}`} disabled={!!download} onClick={() => handleDownload(file)}><Download /></Button>
                   </div>
                 ))}
               </div>
